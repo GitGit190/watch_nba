@@ -11,9 +11,12 @@ import {
   Clock3,
   Eye,
   EyeOff,
+  GripHorizontal,
   Maximize2,
   PanelRightClose,
   PanelRightOpen,
+  PanelTopClose,
+  PanelTopOpen,
   Pause,
   Pin,
   PinOff,
@@ -52,6 +55,9 @@ const unpaddedLogoIds = new Set(["3", "13", "18", "19", "30", "25"]);
 
 function Logo({ team, size = "normal" }: { team: Team; size?: string }) {
   const [failed, setFailed] = useState(false);
+  const src = logoIds.includes(team.id)
+    ? "/teams/" + team.id + ".png"
+    : team.logo;
   return (
     <div
       className={"team-logo " + size}
@@ -62,14 +68,8 @@ function Logo({ team, size = "normal" }: { team: Team; size?: string }) {
         } as React.CSSProperties
       }
     >
-      {team.logo && !failed ? (
-        <img
-          src={
-            logoIds.includes(team.id) ? "/teams/" + team.id + ".png" : team.logo
-          }
-          alt={team.name}
-          onError={() => setFailed(true)}
-        />
+      {src && !failed ? (
+        <img src={src} alt={team.name} onError={() => setFailed(true)} />
       ) : (
         <span>{team.abbreviation}</span>
       )}
@@ -191,7 +191,15 @@ function Stats({
   const [side, setSide] = useState(game.away.id);
   const box = stats?.boxTeams.find((t) => t.id === side) ?? stats?.boxTeams[0];
   return (
-    <div className={"stats-content " + (compact ? "compact" : "")}>
+    <div
+      className={
+        "stats-content" +
+        (compact ? " compact" : "") +
+        (compact && section === "Box score" && !hidden && box?.players.length
+          ? " stats-box-score"
+          : "")
+      }
+    >
       <div className="stats-score">
         <div>
           <Logo team={game.away} />
@@ -357,32 +365,45 @@ function Stats({
                   <button
                     key={t.id}
                     className={box?.id === t.id ? "active" : ""}
+                    aria-label={t.name}
+                    aria-pressed={box?.id === t.id}
                     onClick={() => setSide(t.id)}
                   >
-                    {t.abbreviation}
+                    {compact ? <Logo team={t} /> : t.abbreviation}
                   </button>
                 ))}
               </div>
               {box?.players.length ? (
-                <div className="table-scroll">
+                <div
+                  className="table-scroll"
+                  role={compact ? "region" : undefined}
+                  aria-label={compact ? "Player box score" : undefined}
+                  tabIndex={compact ? 0 : undefined}
+                >
                   <table>
                     <thead>
                       <tr>
-                        <th>PLAYER</th>
+                        <th scope="col">PLAYER</th>
                         {box.labels.map((l, i) => (
-                          <th key={i}>{l}</th>
+                          <th key={i} scope="col">
+                            {l}
+                          </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {box.players.map((p) => (
                         <tr key={p.id}>
-                          <th>
+                          <th scope="row">
                             {p.name}
-                            <small>
-                              {p.position}
-                              {p.starter ? " · starter" : ""}
-                            </small>
+                            {compact ? (
+                              p.starter && <small>Starter</small>
+                            ) : (
+                              <small>
+                                {p.position}
+                                {p.starter ? " · starter" : ""}
+                              </small>
+                            )}
                           </th>
                           {p.values.map((v, i) => (
                             <td key={i}>{v}</td>
@@ -439,6 +460,7 @@ export default function App() {
   const [overlayError, setOverlayError] = useState("");
   const [tabsHidden, setTabsHidden] = useState(false);
   const [navigationShown, setNavigationShown] = useState(true);
+  const [navigationHovered, setNavigationHovered] = useState(false);
   const [navigationFocused, setNavigationFocused] = useState(false);
   const topbar = useRef<HTMLDivElement>(null);
   const statsPanel = useRef<HTMLElement>(null);
@@ -448,11 +470,13 @@ export default function App() {
   const [formAgent, setFormAgent] = useState("");
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [findingSource, setFindingSource] = useState(false);
   const [player, setPlayer] = useState<PlaybackState>(idlePlayer);
   const [native, setNative] = useState<NativeInfo | null>(null);
   const game = games.find((g) => g.id === gameId) ?? null;
   const activeGame = games.find((g) => g.id === player.gameId);
   const drafts = useRef(new Map<string, PlaybackRequest>());
+  const sourceAttempt = useRef(0);
   const cache = useRef(new Map<string, GameStats>());
   const video = useRef<HTMLDivElement>(null);
   const scheduleBusy = useRef(false);
@@ -603,7 +627,8 @@ export default function App() {
       cleanup.forEach((unlisten) => unlisten());
     };
   }, []);
-  const overlayShown = navigationShown || navigationFocused;
+  const overlayShown =
+    navigationShown || navigationFocused || navigationHovered;
   useEffect(() => {
     const el = video.current;
     if (!el || !api.desktop) {
@@ -617,29 +642,35 @@ export default function App() {
         const r = el.getBoundingClientRect();
         const bounds = el.closest(".content")?.getBoundingClientRect();
         const scale = window.devicePixelRatio;
+        const panel = statsPanel.current;
+        const toolbarBottom =
+          nativeVisible && overlayShown
+            ? (topbar.current?.getBoundingClientRect().bottom ?? r.top)
+            : r.top;
+        panel?.style.setProperty("--stats-top", `${toolbarBottom - r.top}px`);
+        const x = Math.round(r.left * scale);
+        const y = Math.round(r.top * scale);
+        const right = Math.round(r.right * scale);
+        const bottom = Math.round(r.bottom * scale);
         void api
           .setViewport({
-            clipTop: Math.round(
-              (nativeVisible
-                ? overlayShown
-                  ? (topbar.current?.offsetHeight ?? 0)
-                  : 0
-                : Math.max(0, (bounds?.top ?? r.top) - r.top)) * scale,
-            ),
+            clipTop:
+              Math.round(
+                Math.max(toolbarBottom, bounds?.top ?? r.top) * scale,
+              ) - y,
             clipRight:
-              nativeVisible && sidebar
-                ? Math.round(
-                    (statsPanel.current?.getBoundingClientRect().width ?? 0) *
-                      scale,
-                  )
+              nativeVisible && panel
+                ? right - Math.round(panel.getBoundingClientRect().left * scale)
                 : 0,
-            clipBottom: Math.round(
-              Math.max(0, r.bottom - (bounds?.bottom ?? r.bottom)) * scale,
-            ),
-            x: Math.round(r.x * scale),
-            y: Math.round(r.y * scale),
-            width: Math.round(r.width * scale),
-            height: Math.round(r.height * scale),
+            clipBottom:
+              bottom -
+              Math.round(
+                Math.min(r.bottom, bounds?.bottom ?? r.bottom) * scale,
+              ),
+            x,
+            y,
+            width: right - x,
+            height: bottom - y,
             visible: nativeVisible,
           })
           .catch(() => {});
@@ -680,7 +711,12 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [view]);
+  const cancelSourceLookup = () => {
+    sourceAttempt.current += 1;
+    setFindingSource(false);
+  };
   const selectGame = (g: Game, watch = false) => {
+    cancelSourceLookup();
     if (view === "games")
       scrollPosition.current = content.current?.scrollTop ?? 0;
     setGameId(g.id);
@@ -702,7 +738,33 @@ export default function App() {
       setFormAgent(draft?.userAgent ?? "");
     }
   };
+  const watchGame = async (g: Game) => {
+    selectGame(g, true);
+    if (
+      player.gameId === g.id &&
+      ["loading", "buffering", "playing", "paused"].includes(player.status)
+    ) {
+      setSourceOpen(false);
+      return;
+    }
+    if (!api.desktop || native?.available === false) return;
+    const attempt = sourceAttempt.current;
+    setFindingSource(true);
+    try {
+      const request = await api.resolveGameStream(g);
+      if (attempt !== sourceAttempt.current) return;
+      await api.play(request);
+      if (attempt !== sourceAttempt.current) return;
+      drafts.current.set(g.id, request);
+      setSourceOpen(false);
+    } catch (error) {
+      if (attempt === sourceAttempt.current) setFormError(String(error));
+    } finally {
+      if (attempt === sourceAttempt.current) setFindingSource(false);
+    }
+  };
   const goHome = () => {
+    cancelSourceLookup();
     setView("games");
     setSourceOpen(false);
     requestAnimationFrame(() => {
@@ -731,6 +793,7 @@ export default function App() {
       setFormError("User-Agent must be a single line.");
       return;
     }
+    cancelSourceLookup();
     setSubmitting(true);
     setFormError("");
     const request = {
@@ -763,6 +826,8 @@ export default function App() {
             (nativeVisible && !overlayShown ? " toolbar-hidden" : "") +
             (nativeVisible && tabsHidden ? " tabs-hidden" : "")
           }
+          onPointerEnter={() => setNavigationHovered(true)}
+          onPointerLeave={() => setNavigationHovered(false)}
           onKeyDownCapture={() => setNavigationFocused(true)}
           onFocusCapture={(e) =>
             setNavigationFocused(e.target.matches(":focus-visible"))
@@ -795,6 +860,7 @@ export default function App() {
                       aria-label={`${g.away.name} vs ${g.home.name}`}
                       title={`${g.away.name} vs ${g.home.name}`}
                       onClick={() => {
+                        cancelSourceLookup();
                         setGameId(id);
                         setView(player.gameId === id ? "watch" : "details");
                         setSourceOpen(false);
@@ -831,37 +897,55 @@ export default function App() {
           <div
             className="window-drag"
             aria-label="Drag window"
+            title="Drag window"
             onMouseDown={(e) => {
               if (e.button === 0 && e.detail === 1)
                 void api.windowAction("drag");
             }}
             onDoubleClick={() => void api.windowAction("fit")}
-          />
+          >
+            <GripHorizontal size={16} aria-hidden="true" />
+          </div>
           <div className="window-actions">
             {nativeVisible && (
               <>
                 <button
-                  className="text-button"
+                  className="icon-button toolbar-icon"
+                  title={tabsHidden ? "Show tabs" : "Hide tabs"}
+                  aria-label={tabsHidden ? "Show tabs" : "Hide tabs"}
                   onClick={() => setTabsHidden((value) => !value)}
                   aria-pressed={tabsHidden}
                 >
-                  {tabsHidden ? "Show tabs" : "Hide tabs"}
-                </button>
-                <button className="text-button" onClick={goHome}>
-                  Games
+                  {tabsHidden ? (
+                    <PanelTopOpen aria-hidden="true" />
+                  ) : (
+                    <PanelTopClose aria-hidden="true" />
+                  )}
                 </button>
                 <button
-                  className="text-button"
+                  className="icon-button toolbar-icon"
+                  title="Games"
+                  aria-label="Games"
+                  onClick={goHome}
+                >
+                  <CalendarDays aria-hidden="true" />
+                </button>
+                <button
+                  className="icon-button toolbar-icon"
+                  title="Stats"
+                  aria-label="Stats"
                   onClick={() => setSidebar((value) => !value)}
                   aria-pressed={sidebar}
                 >
-                  Stats
+                  <Activity aria-hidden="true" />
                 </button>
                 <button
-                  className="text-button"
-                  onClick={() => selectGame(game!, true)}
+                  className="icon-button toolbar-icon"
+                  title="Source"
+                  aria-label="Source"
+                  onClick={() => void watchGame(game!)}
                 >
-                  Source
+                  <img src="/stream-source.svg" alt="" />
                 </button>
                 <button
                   className="icon-button"
@@ -1012,7 +1096,7 @@ export default function App() {
                           game={g}
                           hidden={hidden}
                           onDetails={() => selectGame(g)}
-                          onWatch={() => selectGame(g, true)}
+                          onWatch={() => void watchGame(g)}
                         />
                       ))
                     : !loading && (
@@ -1077,7 +1161,7 @@ export default function App() {
                   {view === "details" ? (
                     <button
                       className="primary"
-                      onClick={() => selectGame(game, true)}
+                      onClick={() => void watchGame(game)}
                     >
                       <Play size={14} />
                       Watch game
@@ -1117,6 +1201,11 @@ export default function App() {
                       {sourceVisible ? (
                         <div className="source-card">
                           <form onSubmit={submit}>
+                            {findingSource && (
+                              <div className="field-help" role="status">
+                                Looking for an English stream on TrucTiepNBA…
+                              </div>
+                            )}
                             <label htmlFor="stream-url">
                               Request URL <span>REQUIRED</span>
                             </label>
@@ -1179,11 +1268,12 @@ export default function App() {
                               <button
                                 type="button"
                                 className="text-button"
-                                onClick={() =>
-                                  hasSession && player.gameId === game.id
-                                    ? setSourceOpen(false)
-                                    : setView("details")
-                                }
+                                onClick={() => {
+                                  cancelSourceLookup();
+                                  if (hasSession && player.gameId === game.id)
+                                    setSourceOpen(false);
+                                  else setView("details");
+                                }}
                               >
                                 Cancel / Back
                               </button>
@@ -1219,6 +1309,7 @@ export default function App() {
                                   const d = drafts.current.get(game.id);
                                   setFormUrl(d?.url ?? "");
                                   setFormReferrer(d?.referrer ?? "");
+                                  setFormAgent(d?.userAgent ?? "");
                                 }}
                               >
                                 Edit source
@@ -1252,7 +1343,7 @@ export default function App() {
                               {player.gameId !== game.id && (
                                 <button
                                   className="primary"
-                                  onClick={() => selectGame(game, true)}
+                                  onClick={() => void watchGame(game)}
                                 >
                                   Add stream
                                 </button>
@@ -1410,6 +1501,7 @@ export default function App() {
             <button
               onClick={() => {
                 if (player.gameId) {
+                  cancelSourceLookup();
                   setGameId(player.gameId);
                   setView("watch");
                   setSourceOpen(false);

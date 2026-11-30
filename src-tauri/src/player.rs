@@ -10,7 +10,9 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
-#[derive(Clone, Default, Deserialize)]
+pub const DEFAULT_USER_AGENT: &str = "libmpv";
+
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackRequest {
     pub game_id: String,
@@ -458,7 +460,7 @@ fn run_player(
                         player.option(
                             "user-agent",
                             if request.user_agent.is_empty() {
-                                "libmpv"
+                                DEFAULT_USER_AGENT
                             } else {
                                 &request.user_agent
                             },

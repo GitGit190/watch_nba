@@ -1887,7 +1887,10 @@ dependencies = [
 name = "nba-watch"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "dom_query",
  "libloading 0.8.9",
+ "regex",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
