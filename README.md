@@ -5,14 +5,14 @@ A personal, Windows-first NBA companion built with **Tauri 2, React, TypeScript,
 ## Current features
 
 - Light-mode Today/Tomorrow schedule in the system timezone, with live games prioritized.
-- Matchup cards: click the body for stats or **Watch game** for manual stream entry.
+- Matchup cards: click the body for stats or **Watch game** to find and play a stream from TrucTiepNBA.
 - **Request URL** and optional **Referrer**, with an optional advanced User-Agent field.
 - One native libmpv playback session, pause/resume, volume/mute, supported seeking, and fullscreen.
 - A collapsible stats sidebar, Overview/Box score views, score hiding, and lightweight game tabs.
 - ESPN website data through Rust, with schedule caching and refresh/backoff behavior.
 - Locally bundled fonts and team logos; no browser or player per tab.
 
-Stream discovery, downloads, reminders, tray mode, arbitrary website tabs, and automatic video/stat synchronization are not implemented in this first version.
+Downloads, reminders, tray mode, arbitrary website tabs, and automatic video/stat synchronization are not implemented in this first version.
 
 ## Run on this machine
 
@@ -51,10 +51,13 @@ The app loads the DLL from packaged resources, beside the executable, or the dev
 
 ## Watch a game
 
-1. Choose a matchup and click **Watch game**.
-2. Paste the complete successful media request URL from your browser's Network panel. Preserve signed paths and query parameters.
-3. Paste the request's `Referer` value into **Referrer** if the source needs it. This may differ from the watch website's address.
-4. Click **Play stream**. Use **Change source** to edit or replace an expired link.
+Choose a matchup and click **Watch game** in the Windows app. Courtside matches both teams and the Vietnam schedule date on TrucTiepNBA, tries English streams first, and starts playback when a server returns an HLS playlist. A stream uses the source page's Referer when its policy sends one, or the app webview's User-Agent otherwise.
+
+If lookup fails, enter a stream manually.
+
+1. Paste the complete media request URL from your browser's Network panel, including any query parameters.
+2. Paste the request's `Referer` value into **Referrer** if required. If the request sends no Referer, enter its User-Agent under **Advanced options**.
+3. Click **Play stream**. Use **Change source** to edit or replace an expired link.
 
 Cancel does not start another stream or stop the existing session. Source URLs and headers are kept only in memory and are not saved to settings or normal logs. A 403 does not identify a single cause; a source may require fresh tokens, cookies, or a browser session beyond the supported URL/referrer/User-Agent form.
 

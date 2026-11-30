@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   DataResult,
+  Game,
   NativeInfo,
   PlaybackRequest,
   PlaybackState,
@@ -44,6 +45,16 @@ export const play = (request: PlaybackRequest): Promise<void> =>
   desktop
     ? invoke("player_load", { request })
     : Promise.reject(Error("Native playback is available in the Windows app."));
+export const resolveGameStream = (game: Game): Promise<PlaybackRequest> =>
+  invoke("resolve_game_stream", {
+    game: {
+      gameId: game.id,
+      date: new Date(game.date).toISOString(),
+      home: game.home.name,
+      away: game.away.name,
+      userAgent: navigator.userAgent,
+    },
+  });
 export const control = (action: string, value?: number): Promise<void> =>
   desktop ? invoke("player_control", { action, value }) : Promise.resolve();
 export const playerState = (): Promise<PlaybackState> => invoke("player_state");

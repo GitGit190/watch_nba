@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod data;
 mod player;
+mod streams;
 mod windowing;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -8,6 +9,7 @@ fn main() {
     tauri::Builder::default()
         .manage(data::DataService::new())
         .manage(player::PlayerService::new())
+        .manage(streams::StreamResolver::new())
         .manage(windowing::VideoHost::new())
         .invoke_handler(tauri::generate_handler![
             data::fetch_schedule,
@@ -16,6 +18,7 @@ fn main() {
             player::player_load,
             player::player_state,
             player::player_control,
+            streams::resolve_game_stream,
             windowing::set_video_rect,
             windowing::set_window_overlay,
             windowing::window_action,
